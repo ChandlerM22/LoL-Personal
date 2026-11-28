@@ -4971,8 +4971,10 @@ static void CacheGameState()
                     g_heroes[i].velocity.x = 0.7f * (dx / dt) + 0.3f * g_heroes[i].velocity.x;
                     g_heroes[i].velocity.z = 0.7f * (dz / dt) + 0.3f * g_heroes[i].velocity.z;
                     g_heroes[i].velocity.y = 0.f;
-                    // Flash detection: enemy teleports 300+ units in <0.15s = instant blink
-                    if (dist > 300.f && dt < 0.15f && g_heroes[i].team != g_localTeam) {
+                    // Flash detection: enemy teleports 300+ units INSTANTLY (1 frame)
+                    // Speed must be >8000 u/s to separate from dashes (which move smoothly over multiple frames)
+                    float blinkSpeed = dist / dt;
+                    if (dist > 300.f && dt < 0.08f && blinkSpeed > 8000.f && g_heroes[i].team != g_localTeam) {
                         // find which summ slot is Flash and mark it
                         for (int s = 0; s < 2; s++) {
                             int slotIdx = (s == 0) ? 4 : 5;
@@ -6397,35 +6399,7 @@ static void DrawESP()
         }
     }
 
-    // ── Practice Tool Dummies (draw like enemy champions) ──
-    for (const auto& m : g_minions) {
-        if (!m.addr || m.health <= 0.f || !m.visible) continue;
-        if (m.team == g_localTeam) continue;
-        if (m.maxHealth < 2000.f) continue; // dummies have high HP
-        Vec2 sp;
-        if (!WorldToScreen(m.pos, sp)) continue;
-        if (sp.x < 0 || sp.x > g_screenW || sp.y < 0 || sp.y > g_screenH) continue;
-        float sc = ScreenScale(m.pos);
-        ImU32 dummyCol = IM_COL32(255, 100, 100, 255);
-        if (g_espBox) {
-            float h = 80.f * sc, w = 40.f * sc;
-            dl->AddRect(ImVec2(sp.x - w/2, sp.y - h), ImVec2(sp.x + w/2, sp.y), dummyCol, 0.f, 0, std::max(1.f, 2.f * sc));
-        }
-        if (g_espHealth && m.maxHealth > 0.f) {
-            float ratio = std::clamp(m.health / m.maxHealth, 0.f, 1.f);
-            float barW = 50.f * sc, barH = std::max(3.f, 5.f * sc);
-            float bx = sp.x - barW / 2;
-            float by = sp.y + 5.f * sc;
-            dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + barW, by + barH), IM_COL32(40, 40, 40, 255));
-            ImU32 hpCol = ratio > 0.5f ? IM_COL32(0, 255, 0, 255) : (ratio > 0.25f ? IM_COL32(255, 255, 0, 255) : IM_COL32(255, 0, 0, 255));
-            dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + barW * ratio, by + barH), hpCol);
-        }
-        if (g_espNames) {
-            const char* tag = "Dummy";
-            auto tsz = ImGui::CalcTextSize(tag);
-            dl->AddText(ImVec2(sp.x - tsz.x/2, sp.y - 15.f * sc), dummyCol, tag);
-        }
-    }
+    // Practice Tool Dummies ESP removed
 
     if (g_espTurretRange) {
         for (const auto& turret : g_turrets) {
@@ -6881,7 +6855,6 @@ static void OrbwalkerTick()
     uintptr_t targetAddr = 0;
     float targetRadius = 65.f;
     float targetRange = 0.f;
-    bool targetIsDummy = false;
 
     if (mode == 1 || mode == 2) {
         if (g_orbSelectedHero >= 0) {
@@ -6932,22 +6905,7 @@ static void OrbwalkerTick()
             }
         }
 
-        // target dummies (minions with maxHP > 2000)
-        if (g_orbTargetIdx < 0) {
-            float bestDist = 99999.f;
-            for (int i = 0; i < (int)g_minions.size(); i++) {
-                const auto& m = g_minions[i];
-                if (!m.addr || m.team == g_localTeam || m.health <= 0.f || m.isDead || !m.visible) continue;
-                if (m.maxHealth < 2000.f) continue;
-                float d = dist3d(g_localPos, m.pos);
-                float rng = attackRangeTo(m.boundingRadius);
-                if (d > rng) continue;
-                if (d < bestDist) {
-                    bestDist = d;
-                    g_orbTargetIdx = i; g_orbTargetIsMinion = true; targetIsDummy = true; targetWorldPos = m.pos; targetAddr = m.addr; targetRadius = m.boundingRadius; targetRange = rng;
-                }
-            }
-        }
+        // Practice tool dummy targeting removed
     }
     else if (mode == 3 || mode == 4) {
         float lastHitThresh = effectiveAD * (std::clamp(g_orbLastHitBufferPct, 50, 100) / 100.f);
@@ -6994,8 +6952,7 @@ static void OrbwalkerTick()
         g_orbClickTarget = 0;
     }
     bool actionHasTarget = hasTarget && reactReady;
-    if (g_orbTargetIdx >= 0 && g_orbTargetIsMinion && g_orbTargetIdx < (int)g_minions.size())
-        targetIsDummy = g_minions[g_orbTargetIdx].maxHealth >= 2000.f;
+    // dummy targeting removed
 
     // Compute predicted aim position (current pos + velocity * prediction time)
     // prediction lambda: given delay in seconds, returns screen pos with movement prediction
@@ -7042,7 +6999,7 @@ static void OrbwalkerTick()
     };
 
     // spells (combo/harass) on heroes or dummies — only when NOT in AA windup to avoid canceling autos
-    bool canSpellTarget = actionHasTarget && targetOnScreen && canMove && (mode == 1 || mode == 2) && (!g_orbTargetIsMinion || targetIsDummy);
+    bool canSpellTarget = actionHasTarget && targetOnScreen && canMove && (mode == 1 || mode == 2) && !g_orbTargetIsMinion;
     if (canSpellTarget) {
         bool didSpell = false;
         if (g_comboEnabled && g_localChampName[0] != 0) {
@@ -7066,7 +7023,7 @@ static void OrbwalkerTick()
             q.aaGapMs = (int)attackDelayMs;
             q.hasAttackTarget = actionHasTarget;
             q.hasSpellWindow = canAttack || canMove;
-            q.targetIsMinion = g_orbTargetIsMinion && !targetIsDummy;
+            q.targetIsMinion = g_orbTargetIsMinion;
             for (int s = 0; s < 4; s++) {
                 q.spells[s].slot = s;
                 q.spells[s].key = g_keyOptions[g_orbSpellKeyIdx[s]].hid;
