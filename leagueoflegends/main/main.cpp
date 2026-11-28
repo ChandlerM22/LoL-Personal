@@ -1245,6 +1245,7 @@ static bool  g_junglerTracker     = true;
 static bool  g_junglerDangerAlert = true;
 static float g_junglerDangerRange = 3000.f;  // world units — flash alert when jungler spotted within this range
 static int   g_enemyJunglerIdx    = -1;      // index into g_heroes, -1 = not found yet
+static uintptr_t g_enemyJunglerAddr = 0;    // stable address of enemy jungler (heroes can shift indices between frames)
 static float g_junglerAlertTime   = 0.f;     // game time of last danger alert trigger
 static float g_junglerAlertDuration = 3.f;   // how long alert stays on screen
 
@@ -5571,15 +5572,23 @@ static void CacheGameState()
 
     // ── Enemy jungler detection (find which enemy has Smite) ──
     if (g_junglerTracker || g_junglerDangerAlert) {
-        if (g_enemyJunglerIdx < 0) {
+        // resolve jungler addr → current index each frame (hero list order can shift)
+        if (g_enemyJunglerAddr != 0) {
+            g_enemyJunglerIdx = -1;
+            for (int i = 0; i < (int)g_heroes.size() && i < 12; i++) {
+                if (g_heroes[i].addr == g_enemyJunglerAddr) { g_enemyJunglerIdx = i; break; }
+            }
+        }
+        if (g_enemyJunglerAddr == 0) {
             for (int i = 0; i < (int)g_heroes.size() && i < 12; i++) {
                 if (!g_heroes[i].addr || g_heroes[i].team == g_localTeam || g_heroes[i].addr == g_localAddr || !g_heroes[i].name[0]) continue;
                 auto& d = g_heroSumms[i].d;
                 auto& f = g_heroSumms[i].f;
                 if ((d.name[0] && (strstr(d.name, "Smite") || strstr(d.name, "smite") || strstr(d.name, "SummonerSmite"))) ||
                     (f.name[0] && (strstr(f.name, "Smite") || strstr(f.name, "smite") || strstr(f.name, "SummonerSmite")))) {
+                    g_enemyJunglerAddr = g_heroes[i].addr;
                     g_enemyJunglerIdx = i;
-                    VX_LOG("[JGTracker] Enemy jungler detected: %s (idx=%d)\n", g_heroes[i].name, i);
+                    VX_LOG("[JGTracker] Enemy jungler detected: %s (addr=0x%llX idx=%d)\n", g_heroes[i].name, (uint64_t)g_heroes[i].addr, i);
                     break;
                 }
             }
@@ -9527,6 +9536,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow)
                     g_turrets.clear();
                     g_gameTime = 0.f;
                     g_enemyJunglerIdx = -1;
+                    g_enemyJunglerAddr = 0;
                     g_junglerAlertTime = 0.f;
                 }
                 if (now - lastReattach > retryInterval) {
