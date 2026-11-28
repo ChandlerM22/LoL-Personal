@@ -5447,22 +5447,10 @@ static void CacheGameState()
                             castSpellName, ev->speed, ev->size, ev->range);
                     }
                 }
-                // ── Champion Fallback: match by champion name + cast distance when slot matching failed ──
-                if (missileSpeed < 1.f && g_heroes[i].name[0]) {
-                    float dx = endPos.x - startPos.x;
-                    float dz = endPos.z - startPos.z;
-                    float castDist = sqrtf(dx * dx + dz * dz);
-                    char fallbackName[32] = {};
-                    const EvadeSpellEntry* ev = LookupEvadeByChampion(g_heroes[i].name, castDist, fallbackName, 32);
-                    if (ev) {
-                        missileSpeed = ev->speed;
-                        lineWidth    = ev->size;
-                        castRange    = ev->range;
-                        if (!castSpellName[0]) strncpy(castSpellName, fallbackName, 31);
-                        VX_LOG("[ChampFallback] %s cast dist=%.0f → '%s' spd=%.0f wid=%.0f rng=%.0f\n",
-                            g_heroes[i].name, castDist, fallbackName, ev->speed, ev->size, ev->range);
-                    }
-                }
+                // ── Champion Fallback DISABLED ──
+                // Was matching auto attacks to champion spells (e.g. every Briar auto → BriarR,
+                // every Senna auto → SennaW). Real skillshots are caught by missile detection
+                // and CSV evade lookup above. ChampFallback only produced false positives.
 
                 VX_LOG("[CastDetect] hero=%s slot=%d cast='%s' speed=%.0f width=%.0f range=%.0f cd=%.1f start=(%.0f,%.0f,%.0f) end=(%.0f,%.0f,%.0f)\n",
                     g_heroes[i].name, matchedSlot, castSpellName, missileSpeed, lineWidth, castRange, cooldownTime,
