@@ -6451,6 +6451,8 @@ static void DrawESP()
         for (const auto& m : g_minions) {
             if (!m.addr || m.health <= 0.f || !m.visible) continue;
             if (g_espEnemyOnly && m.team == g_localTeam) continue;
+            // Skip jungle camps — only draw lane minions
+            if (strncmp(m.name, "SRU_", 4) == 0) continue;
             Vec2 sp;
             if (!WorldToScreen(m.pos, sp)) continue;
             if (sp.x < 0 || sp.x > g_screenW || sp.y < 0 || sp.y > g_screenH) continue;
@@ -6897,7 +6899,7 @@ static void OrbwalkerTick()
                 const auto& h = g_heroes[i];
                 if (h.addr != g_orbStickyAddr) continue;
                 float rng = attackRangeTo(h.boundingRadius);
-                if (h.health > 0.f && h.visible && dist3d(g_localPos, h.pos) <= rng * 1.05f) {
+                if (h.health > 0.f && !h.isDead && h.visible && dist3d(g_localPos, h.pos) <= rng * 1.05f) {
                     g_orbTargetIdx = i; g_orbTargetIsMinion = false; targetWorldPos = h.pos; targetAddr = h.addr; targetRadius = h.boundingRadius; targetRange = rng; kept = true;
                 }
                 break;
@@ -6909,7 +6911,7 @@ static void OrbwalkerTick()
             float bestScore = -999999.f;
             for (int i = 0; i < (int)g_heroes.size(); i++) {
                 const auto& h = g_heroes[i];
-                if (!h.addr || h.team == g_localTeam || h.health <= 0.f || !h.visible) continue;
+                if (!h.addr || h.team == g_localTeam || h.health <= 0.f || h.isDead || !h.visible) continue;
                 float d = dist3d(g_localPos, h.pos);
                 float rng = attackRangeTo(h.boundingRadius);
                 if (d > rng) continue;
@@ -6935,7 +6937,7 @@ static void OrbwalkerTick()
             float bestDist = 99999.f;
             for (int i = 0; i < (int)g_minions.size(); i++) {
                 const auto& m = g_minions[i];
-                if (!m.addr || m.team == g_localTeam || m.health <= 0.f || !m.visible) continue;
+                if (!m.addr || m.team == g_localTeam || m.health <= 0.f || m.isDead || !m.visible) continue;
                 if (m.maxHealth < 2000.f) continue;
                 float d = dist3d(g_localPos, m.pos);
                 float rng = attackRangeTo(m.boundingRadius);
@@ -6953,7 +6955,7 @@ static void OrbwalkerTick()
         int fallbackIdx = -1; float fallbackD = 999999.f;
         for (int i = 0; i < (int)g_minions.size(); i++) {
             const auto& m = g_minions[i];
-            if (!m.addr || m.team == g_localTeam || m.health <= 0.f || !m.visible) continue;
+            if (!m.addr || m.team == g_localTeam || m.health <= 0.f || m.isDead || !m.visible) continue;
             float d = dist3d(g_localPos, m.pos);
             float rng = attackRangeTo(m.boundingRadius);
             if (d > rng) continue;
