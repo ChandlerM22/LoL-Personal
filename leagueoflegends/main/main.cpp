@@ -507,6 +507,8 @@ static const EvadeSpellEntry* LookupEvadeByChampion(const char* champName, float
             bestName = ref.spellName;
         }
     }
+    // reject if cast distance is way shorter than the spell's range (e.g. auto attack matched to a 5000-range ult)
+    if (best && best->range > 500.f && castDist < best->range * 0.15f) return nullptr;
     if (best && bestName && outSpellName) {
         strncpy(outSpellName, bestName, outLen - 1);
         outSpellName[outLen - 1] = 0;
