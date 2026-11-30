@@ -4971,28 +4971,6 @@ static void CacheGameState()
                     g_heroes[i].velocity.x = 0.7f * (dx / dt) + 0.3f * g_heroes[i].velocity.x;
                     g_heroes[i].velocity.z = 0.7f * (dz / dt) + 0.3f * g_heroes[i].velocity.z;
                     g_heroes[i].velocity.y = 0.f;
-                    // Flash detection: enemy teleports 300+ units INSTANTLY (1 frame)
-                    // Speed must be >8000 u/s to separate from dashes (which move smoothly over multiple frames)
-                    float blinkSpeed = dist / dt;
-                    if (dist > 300.f && dt < 0.08f && blinkSpeed > 8000.f && g_heroes[i].team != g_localTeam) {
-                        // find which summ slot is Flash and mark it
-                        for (int s = 0; s < 2; s++) {
-                            int slotIdx = (s == 0) ? 4 : 5;
-                            const char* sname = g_heroSlotNames[i].cached ? g_heroSlotNames[i].names[slotIdx] : "";
-                            if (strstr(sname, "Flash")) {
-                                auto& tracked = (s == 0) ? g_trackedSummD[i] : g_trackedSummF[i];
-                                if (!tracked.tracked || tracked.readyAt <= g_gameTime) {
-                                    tracked.castTime = g_gameTime;
-                                    tracked.totalCD  = 300.f;
-                                    tracked.readyAt  = g_gameTime + 300.f;
-                                    tracked.tracked  = true;
-                                    VX_LOG("[FlashBlink] %s teleported %.0f units in %.3fs — Flash CD tracked\n",
-                                        g_heroes[i].name, dist, dt);
-                                }
-                                break;
-                            }
-                        }
-                    }
                 }
             } else if (dist <= 1.f) {
                 // standing still — decay velocity
