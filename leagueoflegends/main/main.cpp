@@ -6308,6 +6308,87 @@ static void DrawESP()
             dl->AddText(ImVec2(screenPos.x - textSize.x/2, screenPos.y - 15.f * sc), color, hero.name);
         }
 
+        // ── QWER cooldown indicators above head (enemies only) ──
+        if (g_castCDTracker && !isAlly) {
+            int heroIdx = (int)(&hero - &g_heroes[0]);
+            if (heroIdx >= 0 && heroIdx < 12) {
+                auto& cds = g_enemyCDs[heroIdx];
+                const char* labels[] = { "Q", "W", "E", "R" };
+                float boxW = 14.f * sc, boxH = 10.f * sc;
+                float gap = 2.f * sc;
+                float totalW = 4 * boxW + 3 * gap;
+                float startX = screenPos.x - totalW / 2.f;
+                float startY = screenPos.y + (g_espHealth ? 12.f : 5.f) * sc;
+
+                for (int s = 0; s < 4; s++) {
+                    float bx = startX + s * (boxW + gap);
+                    auto& cd = cds.slots[s];
+                    ImU32 bgCol, txtCol;
+                    char txt[8];
+
+                    if (!cd.valid) {
+                        bgCol  = IM_COL32(50, 50, 55, 200);
+                        txtCol = IM_COL32(120, 120, 130, 255);
+                        snprintf(txt, sizeof(txt), "%s", labels[s]);
+                    } else if (cd.readyAt <= g_gameTime) {
+                        bgCol  = IM_COL32(20, 90, 30, 220);
+                        txtCol = IM_COL32(80, 255, 100, 255);
+                        snprintf(txt, sizeof(txt), "%s", labels[s]);
+                    } else {
+                        float rem = cd.readyAt - g_gameTime;
+                        float cdPct = std::clamp(rem / std::max(cd.cooldownDuration, 1.f), 0.f, 1.f);
+                        bgCol  = IM_COL32((uint8_t)(180 * cdPct), 20, 20, 220);
+                        txtCol = IM_COL32(255, 255, 255, 255);
+                        if (rem >= 10.f) snprintf(txt, sizeof(txt), "%.0f", rem);
+                        else             snprintf(txt, sizeof(txt), "%.1f", rem);
+                    }
+
+                    dl->AddRectFilled(ImVec2(bx, startY), ImVec2(bx + boxW, startY + boxH), bgCol, 2.f);
+                    auto tsz = ImGui::CalcTextSize(txt);
+                    float tx = bx + (boxW - tsz.x) * 0.5f;
+                    float ty = startY + (boxH - tsz.y) * 0.5f;
+                    dl->AddText(ImVec2(tx, ty), txtCol, txt);
+                }
+
+                // ── Summoner Spell D/F indicators below QWER ──
+                if (g_trackerSumms) {
+                    float summY = startY + boxH + 2.f * sc;
+                    float summBoxW = 2 * boxW + gap;
+                    float summBoxH = boxH;
+                    float summStartX = screenPos.x - (2 * summBoxW + gap) / 2.f;
+                    const SummonerSpell* summs[2] = { &g_heroSumms[heroIdx].d, &g_heroSumms[heroIdx].f };
+                    const char* summLabels[2] = { "D", "F" };
+                    for (int s = 0; s < 2; s++) {
+                        float sx = summStartX + s * (summBoxW + gap);
+                        const auto& sp = *summs[s];
+                        ImU32 sBg, sTx;
+                        char sTxt[16];
+                        if (!sp.name[0]) {
+                            sBg  = IM_COL32(50, 50, 55, 200);
+                            sTx  = IM_COL32(120, 120, 130, 255);
+                            snprintf(sTxt, sizeof(sTxt), "%s", summLabels[s]);
+                        } else if (sp.ready) {
+                            sBg  = IM_COL32(20, 70, 90, 220);
+                            sTx  = IM_COL32(80, 200, 255, 255);
+                            // show short summoner name
+                            const char* sn = sp.name;
+                            if (strncmp(sn, "Summoner", 8) == 0) sn += 8;
+                            snprintf(sTxt, sizeof(sTxt), "%s", sn);
+                        } else {
+                            float rem = sp.readyAt - g_gameTime; if (rem < 0) rem = 0;
+                            float cdPct = std::clamp(rem / std::max(sp.totalCD, 1.f), 0.f, 1.f);
+                            sBg  = IM_COL32((uint8_t)(140 * cdPct), 30, (uint8_t)(80 * (1.f - cdPct)), 220);
+                            sTx  = IM_COL32(255, 255, 255, 255);
+                            if (rem >= 10.f) snprintf(sTxt, sizeof(sTxt), "%.0fs", rem);
+                            else             snprintf(sTxt, sizeof(sTxt), "%.1fs", rem);
+                        }
+                        dl->AddRectFilled(ImVec2(sx, summY), ImVec2(sx + summBoxW, summY + summBoxH), sBg, 2.f);
+                        auto stsz = ImGui::CalcTextSize(sTxt);
+                        dl->AddText(ImVec2(sx + (summBoxW - stsz.x) * 0.5f, summY + (summBoxH - stsz.y) * 0.5f), sTx, sTxt);
+                    }
+                }
+            }
+        }
 
         if (g_espVisStatus && !hero.visible) {
             dl->AddText(ImVec2(screenPos.x - 10.f, screenPos.y - 28.f * sc), IM_COL32(255, 180, 0, 255), "[FOG]");
@@ -7564,6 +7645,8 @@ static void DrawMenu()
                     ImGui::TextColored(ImVec4(1.f,1.f,0.f,1.f), "  Probing offsets... (%d/100)", g_missileOffsetProbeAttempts);
                 }
             }
+            Toggle("Above-Head Cooldowns (QWER)", &g_castCDTracker);
+
             ImGui::Spacing();
             SectionHeader("Minions");
             Toggle("Minion Health Bars", &g_espMinions);
@@ -7630,6 +7713,70 @@ static void DrawMenu()
                     "EN:%d SL:%d RDY:%d GT:%.0f OBJ:%d",
                     g_smiteEnabled?1:0, g_smiteSlot, g_smiteReady?1:0,
                     g_gameTime, (int)g_smiteObjectives.size());
+            }
+
+            ImGui::Spacing();
+            SectionHeader("Summoner Spells");
+            Toggle("Track Summoners", &g_trackerSumms);
+            if (g_trackerSumms) {
+                for (int i = 0; i < (int)g_heroes.size() && i < 12; i++) {
+                    const auto& h = g_heroes[i];
+                    if (!h.addr || h.team == g_localTeam) continue;
+                    auto& summs = g_heroSumms[i];
+
+                    ImGui::PushID(200 + i);
+                    ImVec4 statusCol = h.isDead ? ImVec4(0.4f,0.4f,0.4f,1) :
+                        h.visible ? ImVec4(0.3f,0.85f,0.45f,1) : ImVec4(1.f,0.5f,0.2f,1);
+                    ImGui::TextColored(statusCol, "%-12s", h.name);
+                    ImGui::SameLine();
+
+                    auto DrawSumm = [](const SummonerSpell& sp, float gt) {
+                        if (!sp.name[0]) { ImGui::TextDisabled("?"); return; }
+                        const char* sn = sp.name;
+                        if (strncmp(sn, "Summoner", 8) == 0) sn += 8;
+                        if (sp.ready) ImGui::TextColored(ImVec4(0.3f,0.85f,0.45f,1), "%s", sn);
+                        else {
+                            float cd = sp.readyAt - gt; if (cd < 0) cd = 0;
+                            ImGui::TextColored(ImVec4(0.95f,0.35f,0.35f,1), "%s %.0fs", sn, cd);
+                        }
+                    };
+                    DrawSumm(summs.d, g_gameTime);
+                    ImGui::SameLine(0, 12);
+                    DrawSumm(summs.f, g_gameTime);
+                    ImGui::PopID();
+                }
+            }
+
+            ImGui::Spacing();
+            SectionHeader("Enemy Ability Cooldowns");
+            Toggle("Track Casts (Q/W/E/R)", &g_castCDTracker);
+            if (g_castCDTracker) {
+                const char* slotLabels[] = { "Q", "W", "E", "R", "D", "F" };
+                for (int i = 0; i < (int)g_heroes.size() && i < 12; i++) {
+                    const auto& h = g_heroes[i];
+                    if (!h.addr || h.team == g_localTeam) continue;
+                    auto& cds = g_enemyCDs[i];
+
+                    ImGui::PushID(500 + i);
+                    ImVec4 statusCol = h.isDead ? ImVec4(0.4f,0.4f,0.4f,1) :
+                        h.visible ? ImVec4(0.3f,0.85f,0.45f,1) : ImVec4(1.f,0.5f,0.2f,1);
+                    ImGui::TextColored(statusCol, "%-12s", h.name);
+                    ImGui::SameLine();
+
+                    for (int s = 0; s < 4; s++) {
+                        auto& cd = cds.slots[s];
+                        if (!cd.valid) {
+                            ImGui::TextDisabled("%s:?", slotLabels[s]);
+                        } else if (cd.readyAt <= g_gameTime) {
+                            ImGui::TextColored(ImVec4(0.3f,0.85f,0.45f,1), "%s", slotLabels[s]);
+                        } else {
+                            float rem = cd.readyAt - g_gameTime;
+                            ImGui::TextColored(ImVec4(0.95f,0.35f,0.35f,1), "%s:%.0f", slotLabels[s], rem);
+                        }
+                        if (s < 3) ImGui::SameLine(0, 8);
+                    }
+                    ImGui::PopID();
+                }
             }
 
             ImGui::Spacing();
